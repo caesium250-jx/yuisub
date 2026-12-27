@@ -1,0 +1,219 @@
+"""Project picker and author information shared by startup and the editor."""
+import os
+from pathlib import Path
+
+from PySide6.QtCore import QSize, Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QFont, QIcon
+from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
+    QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+
+from . import VERSION
+
+
+ICON=Path(__file__).resolve().parent.parent/'assets'/'yuisub.svg'
+AUTHOR='憨憨使徒'
+HOMEPAGE='https://caesium250-jx.github.io/homepage/'
+BILIBILI='https://space.bilibili.com/12606474'
+
+
+def recent_projects(settings):
+    return settings.value('recent_projects',[],type=list)[:10]
+
+
+def remember_project(settings,path):
+    path=os.path.abspath(path)
+    others=[p for p in recent_projects(settings) if os.path.normcase(p)!=os.path.normcase(path)]
+    settings.setValue('recent_projects',[path,*others[:9]])
+
+
+STYLE="""
+QDialog, QWidget { background:#16191d; color:#e5ebef; }
+QLabel { background:transparent; }
+QFrame#rail { background:#1d242b; border-right:1px solid #323c43; }
+QLabel#brand { font-size:30px; font-weight:700; color:#f1fafc; }
+QLabel#heading { font-size:17px; font-weight:600; }
+QLabel#muted { color:#9cabb4; }
+QLabel#copy { color:#c6d3db; }
+QPushButton { background:#2a343c; border:1px solid #3e4d57; border-radius:7px;
+              color:#e1ecf1; padding:9px 16px; }
+QPushButton:hover { background:#344752; border-color:#628597; }
+QPushButton:focus { border-color:#85cfde; }
+QPushButton:pressed { background:#25343d; }
+QPushButton#primary { background:#89d8e2; color:#10272e; font-weight:600; border-color:#89d8e2; }
+QPushButton#primary:hover { background:#aeedf1; }
+QPushButton#primary:pressed { background:#6ac4d1; }
+QPushButton#link { background:transparent; border:0; color:#8fcfdf; padding:5px 1px; }
+QPushButton#link:hover, QPushButton#link:focus { color:#daffff; text-decoration:underline; }
+QPushButton#project { background:#1e2429; border:1px solid #2c353b; text-align:left; padding:0; }
+QPushButton#project:hover, QPushButton#project:focus { background:#283840; border-color:#588191; }
+QPushButton#restore { background:#423526; color:#f4d29f; border-color:#826741; }
+QPushButton#restore:hover { background:#59452f; }
+QScrollArea { border:none; }
+QScrollBar:vertical { background:#16191d; width:8px; }
+QScrollBar::handle:vertical { background:#485961; border-radius:4px; min-height:24px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
+"""
+
+
+def label(text,kind=''):
+    widget=QLabel()
+    widget.setTextFormat(Qt.PlainText)
+    widget.setText(text)
+    widget.setObjectName(kind)
+    return widget
+
+
+def button(text,callback,kind=''):
+    widget=QPushButton(text)
+    widget.setObjectName(kind)
+    widget.setAutoDefault(True)
+    widget.setCursor(Qt.PointingHandCursor)
+    widget.clicked.connect(callback)
+    return widget
+
+
+class BrandedDialog(QDialog):
+    def __init__(self,title,parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setWindowIcon(QIcon(str(ICON)))
+        self.setWindowFlag(Qt.WindowContextHelpButtonHint,False)
+        self.setFont(QFont('Microsoft YaHei',10))
+        self.setStyleSheet(STYLE)
+
+    def logo(self,size):
+        logo=QLabel()
+        logo.setPixmap(self.windowIcon().pixmap(QSize(size,size),self.devicePixelRatioF()))
+        return logo
+
+
+class AuthorDialog(BrandedDialog):
+    def __init__(self,parent=None):
+        super().__init__('关于 YuiSub 与作者',parent)
+        self.setMinimumWidth(490)
+        body=QVBoxLayout(self)
+        body.setContentsMargins(30,28,30,26)
+        body.setSpacing(16)
+        header=QHBoxLayout()
+        header.addWidget(self.logo(66))
+        header.addSpacing(10)
+        titles=QVBoxLayout()
+        titles.setSpacing(0)
+        titles.addWidget(label('YuiSub','brand'))
+        titles.addWidget(label(f'版本 {VERSION}','muted'))
+        header.addLayout(titles)
+        header.addStretch()
+        body.addLayout(header)
+        intro=label('YuiSub 是一款桌面字幕编辑器，专为日语节目的听译、双语校对和时间轴制作而设计。你可以对照视频逐句试听，在波形上调整时间，标记有疑问的句子，留到下一轮复查。','copy')
+        intro.setWordWrap(True)
+        body.addWidget(intro)
+        body.addSpacing(4)
+        body.addWidget(label(f'开发者    {AUTHOR}','heading'))
+        links=QHBoxLayout()
+        for name,url in [('哔哩哔哩 ↗',BILIBILI),('个人主页 ↗',HOMEPAGE)]:
+            link=button(name,lambda checked=False,url=url:self.open_link(url))
+            link.setToolTip(url)
+            links.addWidget(link)
+        links.addStretch()
+        body.addLayout(links)
+        body.addWidget(button('关闭',self.accept,'link'),0,Qt.AlignRight)
+
+    def open_link(self,url):
+        if not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.information(self,'无法启动浏览器','请在浏览器中打开以下地址：\n'+url)
+
+
+class StartDialog(BrandedDialog):
+    def __init__(self,settings,recovery):
+        super().__init__(f'YuiSub {VERSION}')
+        self.settings=settings
+        self.project_path=''
+        self.restore=False
+        self.resize(714,412)
+        self.setMinimumSize(640,390)
+        layout=QHBoxLayout(self)
+        layout.setContentsMargins(0,0,0,0)
+        layout.setSpacing(0)
+        rail=QFrame()
+        rail.setObjectName('rail')
+        rail.setMinimumWidth(230)
+        actions=QVBoxLayout(rail)
+        actions.setContentsMargins(26,30,26,23)
+        actions.setSpacing(10)
+        actions.addWidget(self.logo(68))
+        actions.addWidget(label('YuiSub','brand'))
+        actions.addWidget(label(f'版本 {VERSION}','muted'))
+        actions.addSpacing(15)
+        self.browse=button('打开项目…',self.choose,'primary')
+        self.browse.setDefault(True)
+        actions.addWidget(self.browse)
+        actions.addWidget(button('进入编辑器',self.accept))
+        actions.addStretch()
+        actions.addWidget(button('关于作者  ↗',lambda:AuthorDialog(self).exec(),'link'),0,Qt.AlignLeft)
+        layout.addWidget(rail)
+        recent=QVBoxLayout()
+        recent.setContentsMargins(24,28,24,24)
+        recent.setSpacing(14)
+        header=QHBoxLayout()
+        header.addWidget(label('最近项目','heading'))
+        header.addStretch()
+        self.clear=button('清空记录',self.clear_recent,'link')
+        self.clear.setToolTip('只清空最近项目列表，保留磁盘上的工程文件')
+        header.addWidget(self.clear)
+        recent.addLayout(header)
+        if recovery.is_file():
+            recent.addWidget(button('恢复上次未保存的编辑',self.recover,'restore'))
+        self.scroll=QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        recent.addWidget(self.scroll,1)
+        layout.addLayout(recent,1)
+        self.refresh()
+
+    def refresh(self):
+        paths=recent_projects(self.settings)
+        self.clear.setVisible(bool(paths))
+        area=QWidget()
+        rows=QVBoxLayout(area)
+        rows.setContentsMargins(0,0,6,0)
+        rows.setSpacing(7)
+        if not paths:
+            rows.addStretch()
+            rows.addWidget(label('还没有最近项目','heading'),0,Qt.AlignCenter)
+            rows.addWidget(label('打开或保存 .yuisub 工程后，会在这里显示。','muted'),0,Qt.AlignCenter)
+        for path in paths:
+            row=button('',lambda checked=False,path=path:self.open_path(path),'project')
+            row.setAccessibleName(path)
+            row.setToolTip(path)
+            lines=QVBoxLayout(row)
+            lines.setContentsMargins(14,9,14,9)
+            lines.setSpacing(2)
+            for text,kind in [(Path(path).name,''),(str(Path(path).parent),'muted')]:
+                line=label(text,kind)
+                line.setAttribute(Qt.WA_TransparentForMouseEvents)
+                line.setMinimumWidth(0)
+                line.setText(line.fontMetrics().elidedText(text,Qt.ElideMiddle,320))
+                lines.addWidget(line)
+            row.setMinimumHeight(lines.sizeHint().height()+2)
+            rows.addWidget(row)
+        rows.addStretch()
+        self.scroll.setWidget(area)
+
+    def clear_recent(self):
+        self.settings.remove('recent_projects')
+        self.refresh()
+
+    def choose(self):
+        path,_=QFileDialog.getOpenFileName(self,'打开项目',str(Path.home()),'YuiSub 工程 (*.yuisub)')
+        if path:self.open_path(path)
+
+    def open_path(self,path):
+        if not Path(path).is_file():
+            QMessageBox.information(self,'找不到工程','工程可能已移动，请用“打开项目”重新选择文件。')
+            return
+        self.project_path=path
+        self.accept()
+
+    def recover(self):
+        self.restore=True
+        self.accept()

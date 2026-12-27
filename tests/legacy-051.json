@@ -1,0 +1,76 @@
+{
+  "rows": [
+    {
+      "start": 500,
+      "end": 2000,
+      "src": "こんにちは",
+      "dst": "你好",
+      "style": "Default",
+      "actor": "",
+      "note": "已校对",
+      "track": 1,
+      "timing": false,
+      "locked": false,
+      "raw": "",
+      "ass": "",
+      "uid": "61ac028e5447444797b3c2a6a3fc345a"
+    },
+    {
+      "start": 2000,
+      "end": 4000,
+      "src": "難しい",
+      "dst": "有点难",
+      "style": "Default",
+      "actor": "",
+      "note": "有疑问",
+      "track": 1,
+      "timing": false,
+      "locked": false,
+      "raw": "",
+      "ass": "",
+      "uid": "54c55e0c5c1f47bf9c41890bf3cd40e4"
+    },
+    {
+      "start": 4500,
+      "end": 5600,
+      "src": "続き",
+      "dst": "",
+      "style": "Default",
+      "actor": "",
+      "note": "未",
+      "track": 1,
+      "timing": false,
+      "locked": false,
+      "raw": "",
+      "ass": "",
+      "uid": "593982232e7a40f88142d4220093015a"
+    },
+    {
+      "start": 6200,
+      "end": 7700,
+      "src": "残り",
+      "dst": "剩余",
+      "style": "Default",
+      "actor": "",
+      "note": "已校对",
+      "track": 1,
+      "timing": true,
+      "locked": false,
+      "raw": "",
+      "ass": "",
+      "uid": "89744705572e414399180fbc52ae0faf"
+    }
+  ],
+  "info": {
+    "ext": ".srt",
+    "enc": "UTF-8"
+  },
+  "queue": [
+    "未绑定"
+  ],
+  "source": "test.srt",
+  "media": "日本語30.mp4",
+  "selected": 1,
+  "position": 2840,
+  "format": 1
+}
