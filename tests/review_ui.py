@@ -55,6 +55,8 @@ with tempfile.TemporaryDirectory() as tmp:
     wait_until(lambda:w.timeline.wave is not None and w.resume_position is None)
     w.timeline.wave=None
     assert w.rows==original['rows'] and w.selected==original['selected']==1
+    assert w.table_model.index(2,6).data()=='未校对'
+    assert w.rows[2].changed(note='').review_mark=='未校对'
     assert abs(w.player.position()-original['position'])<35,w.player.position()
     assert not w.dirty and path.read_bytes()==fixture
     assert w.save_project() and read(path)==original

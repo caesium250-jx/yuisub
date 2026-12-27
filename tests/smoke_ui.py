@@ -62,7 +62,8 @@ assert window.rows[1].note=='已校对'
 window.cycle_mark(1)
 assert window.rows[1].note=='有疑问'
 window.table.clicked.emit(window.table_model.index(1,6))
-assert window.rows[1].note=='未'
+assert window.rows[1].note=='未校对'
+assert window.table_model.index(1,6).data()=='未校对'
 window._apply_translation({0:'早上好',1:'第二句'})
 assert window.rows[0].src=='日本語'
 assert window.rows[0].end==4000

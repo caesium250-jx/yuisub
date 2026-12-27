@@ -5,6 +5,8 @@ import re
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex, Signal
 from PySide6.QtGui import QColor
 
+REVIEW_MARKS=('未校对','已校对','有疑问')
+
 def clock(ms,sep='.'):
     h,r=divmod(max(0,int(ms)),3600000)
     m,r=divmod(r,60000)
@@ -25,7 +27,7 @@ class Cue:
     dst:str=''
     style:str='Default'
     actor:str=''
-    note:str=''
+    note:str=REVIEW_MARKS[0]
     track:int=1
     timing:bool=False
     locked:bool=False
@@ -34,6 +36,10 @@ class Cue:
     uid:str=field(default_factory=lambda:uuid4().hex)
     def __post_init__(self):
         if not (0<=self.start<self.end and 1<=self.track<=999):raise ValueError('时间区间或轨道号无效')
+    @property
+    def review_mark(self):
+        # Keep old project notes intact while displaying a consistent review state.
+        return self.note if self.note in REVIEW_MARKS else REVIEW_MARKS[0]
     def changed(self,**kw):
         if self.locked and 'locked' not in kw:return self
         if self.timing and {'start','end'} & kw.keys():return self
@@ -80,7 +86,7 @@ class Table(QAbstractTableModel):
     edited=Signal(int,object)
     headers=['序号','开始时间','结束时间','持续时间','原文','译文','标注']
     keys=['','start','end','','src','dst','note']
-    marks=('未','已校对','有疑问')
+    marks=REVIEW_MARKS
     def __init__(self):
         super().__init__();self.rows=();self.playing=set();self.mode=0;self.indexer=Index([])
     def refresh(self,rows,single=None):
@@ -110,7 +116,7 @@ class Table(QAbstractTableModel):
         if role in (0,2,3):
             if c==0:return ('锁 ' if r.locked else '轴 ' if r.timing else '')+str(i+1)
             if c<4:return clock([0,r.start,r.end,r.end-r.start][c])
-            if c==6:return r.note if r.note in self.marks else '未'
+            if c==6:return r.review_mark
             v=str(getattr(r,self.keys[c]))
             return v.replace('\n','  ↵  ') if role==0 else v
         if role==Qt.BackgroundRole:

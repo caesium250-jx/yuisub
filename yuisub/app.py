@@ -782,8 +782,7 @@ class Window(QMainWindow):
 
     def cycle_mark(self,i):
         if not 0<=i<len(self.rows):return
-        current=self.rows[i].note
-        current=current if current in Table.marks else '未'
+        current=self.rows[i].review_mark
         self.set_mark(i,Table.marks[(Table.marks.index(current)+1)%len(Table.marks)])
 
     def set_mark(self,i,value):
