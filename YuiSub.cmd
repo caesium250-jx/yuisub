@@ -2,14 +2,15 @@
 setlocal
 cd /d "%~dp0" || goto fail
 if exist ".venv\Scripts\python.exe" goto dependencies
-py -3.12 -c "import sys; assert sys.version_info[:2] == (3,12)" >nul 2>&1
+py -3.12 -c "import sys; sys.exit(sys.version_info[:2] != (3,12) or sys.maxsize <= 2**32)" >nul 2>&1
 if errorlevel 1 goto pythonpath
 py -3.12 -m venv .venv || goto fail
 goto dependencies
 :pythonpath
-python -c "import sys; assert sys.version_info[:2] == (3,12)" >nul 2>&1
+python -c "import sys; sys.exit(sys.version_info[:2] != (3,12) or sys.maxsize <= 2**32)" >nul 2>&1
 if errorlevel 1 (
-    echo Please install 64-bit Python 3.12 for Windows and try again.
+    echo This is the source package. Use YuiSub.exe in the portable ZIP for offline startup.
+    echo To run from source, install 64-bit Python 3.12 for Windows and try again.
     goto fail
 )
 python -m venv .venv || goto fail

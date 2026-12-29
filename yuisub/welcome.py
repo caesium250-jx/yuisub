@@ -3,21 +3,21 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QIcon
-from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QIcon, QKeySequence,
+                           QShortcut, QTextCharFormat, QTextCursor)
+from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QMessageBox, QPushButton, QScrollArea, QTextBrowser, QVBoxLayout, QWidget)
 
 from . import VERSION
+from .fonts import SC, register_fonts
+from .folders import import_folder, recent_projects
 
 
-ICON=Path(__file__).resolve().parent.parent/'assets'/'yuisub.svg'
+APP_ROOT=Path(__file__).resolve().parent.parent
+ICON=APP_ROOT/'assets'/'yuisub.svg'
 AUTHOR='憨憨使徒'
 HOMEPAGE='https://caesium250-jx.github.io/homepage/'
 BILIBILI='https://space.bilibili.com/12606474'
-
-
-def recent_projects(settings):
-    return settings.value('recent_projects',[],type=list)[:10]
 
 
 def remember_project(settings,path):
@@ -49,6 +49,13 @@ QPushButton#project:hover, QPushButton#project:focus { background:#283840; borde
 QPushButton#restore { background:#423526; color:#f4d29f; border-color:#826741; }
 QPushButton#restore:hover { background:#59452f; }
 QScrollArea { border:none; }
+QLineEdit#find { background:#20272d; border:1px solid #3e4d57; border-radius:6px;
+                 padding:6px 10px; selection-background-color:#396374; }
+QLineEdit#find:focus { border-color:#77b7c3; }
+QPushButton#step { padding:6px 11px; }
+QPushButton#step:disabled { color:#7d8b92; background:#1d2328; border-color:#303b41; }
+QTextBrowser { border:none; color:#dbe4ec; padding-right:8px;
+               selection-background-color:#396374; selection-color:#ffffff; }
 QScrollBar:vertical { background:#16191d; width:8px; }
 QScrollBar::handle:vertical { background:#485961; border-radius:4px; min-height:24px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
@@ -78,13 +85,123 @@ class BrandedDialog(QDialog):
         self.setWindowTitle(title)
         self.setWindowIcon(QIcon(str(ICON)))
         self.setWindowFlag(Qt.WindowContextHelpButtonHint,False)
-        self.setFont(QFont('Microsoft YaHei',10))
+        register_fonts()
+        self.setFont(QFont(SC,10))
         self.setStyleSheet(STYLE)
 
     def logo(self,size):
         logo=QLabel()
         logo.setPixmap(self.windowIcon().pixmap(QSize(size,size),self.devicePixelRatioF()))
         return logo
+
+
+class ReaderDialog(BrandedDialog):
+    """Searchable offline reference shared by the editor, startup and style windows."""
+    def __init__(self,title,contents,parent=None):
+        super().__init__(f'YuiSub {VERSION} · {title}',parent)
+        self.setAttribute(Qt.WA_DeleteOnClose)
+        self.resize(690,560)
+        body=QVBoxLayout(self)
+        body.setContentsMargins(24,18,20,12)
+        body.setSpacing(12)
+        header=QHBoxLayout()
+        header.addWidget(self.logo(34))
+        header.addSpacing(6)
+        header.addWidget(label(title,'heading'))
+        header.addStretch()
+        header.addWidget(label(f'YuiSub  {VERSION}','muted'))
+        body.addLayout(header)
+        tools=QHBoxLayout()
+        self.search=QLineEdit()
+        self.search.setObjectName('find')
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText('查找关键词或快捷键    Ctrl+F')
+        self.count=label('','muted')
+        self.previous=button('上一处',lambda:self.step(-1),'step')
+        self.next=button('下一处',lambda:self.step(1),'step')
+        tools.addWidget(self.search,1)
+        tools.addWidget(self.count)
+        tools.addWidget(self.previous)
+        tools.addWidget(self.next)
+        body.addLayout(tools)
+        self.text=QTextBrowser()
+        self.text.setOpenLinks(False)
+        self.text.setMarkdown(contents)
+        heading=QTextCharFormat()
+        heading.setForeground(QColor('#93d7df'))
+        block=self.text.document().begin()
+        while block.isValid():
+            if block.blockFormat().headingLevel()==3:
+                cursor=QTextCursor(block)
+                cursor.movePosition(QTextCursor.EndOfBlock,QTextCursor.KeepAnchor)
+                cursor.mergeCharFormat(heading)
+            block=block.next()
+        body.addWidget(self.text,1)
+        footer=QHBoxLayout()
+        footer.addWidget(label('回车查找下一处    ·    Ctrl+C 复制选中文本','muted'))
+        footer.addStretch()
+        footer.addWidget(button('关闭',self.accept,'link'))
+        body.addLayout(footer)
+        for b in self.findChildren(QPushButton):b.setAutoDefault(False)
+        self.search.textChanged.connect(self.find_matches)
+        self.search.returnPressed.connect(lambda:self.step(1))
+        self.find_key=QShortcut(QKeySequence.Find,self)
+        self.find_key.activated.connect(self.focus_search)
+        self.find_matches('')
+        self.text.setFocus()
+
+    def focus_search(self):
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def find_matches(self,value):
+        query=value.strip()
+        self.matches=[]
+        doc=self.text.document()
+        offset=0
+        while query:
+            hit=doc.find(query,offset)
+            if hit.isNull():break
+            self.matches.append(hit)
+            offset=hit.selectionEnd()
+        for b in (self.previous,self.next):b.setEnabled(len(self.matches)>1)
+        self.index=0
+        if self.matches:self.step(0)
+        else:
+            cursor=self.text.textCursor()
+            cursor.clearSelection()
+            self.text.setTextCursor(cursor)
+            self.count.setText('未找到' if query else '')
+
+    def step(self,delta):
+        if not self.matches:return
+        self.index=(self.index+delta)%len(self.matches)
+        self.text.setTextCursor(self.matches[self.index])
+        self.text.ensureCursorVisible()
+        self.count.setText(f'{self.index+1} / {len(self.matches)}')
+
+
+def read_help(name,title):
+    paths=[APP_ROOT/name]
+    if name=='CHANGELOG.md' and APP_ROOT.name=='app':
+        paths.append(APP_ROOT.parent/'更新日志.txt')
+    for path in paths:
+        try:
+            contents=path.read_text(encoding='utf-8-sig')
+            if contents.strip():return contents
+        except (OSError,UnicodeError):
+            continue
+    return f'无法读取{title}。请重新完整解压免安装包，确认 app 文件夹里有 {name}。'
+
+
+class ChangelogDialog(ReaderDialog):
+    def __init__(self,parent=None):
+        super().__init__('更新日志',read_help('CHANGELOG.md','更新日志'),parent)
+
+
+class GuideDialog(ReaderDialog):
+    def __init__(self,parent=None):
+        super().__init__('使用指南与快捷键',read_help('HELP.md','使用指南'),parent)
 
 
 class AuthorDialog(BrandedDialog):
@@ -149,7 +266,11 @@ class StartDialog(BrandedDialog):
         actions.addWidget(self.browse)
         actions.addWidget(button('进入编辑器',self.accept))
         actions.addStretch()
-        actions.addWidget(button('关于作者  ↗',lambda:AuthorDialog(self).exec(),'link'),0,Qt.AlignLeft)
+        links=QHBoxLayout()
+        links.addWidget(button('更新日志',lambda:ChangelogDialog(self).exec(),'link'))
+        links.addStretch()
+        links.addWidget(button('关于作者  ↗',lambda:AuthorDialog(self).exec(),'link'))
+        actions.addLayout(links)
         layout.addWidget(rail)
         recent=QVBoxLayout()
         recent.setContentsMargins(24,28,24,24)
@@ -204,7 +325,7 @@ class StartDialog(BrandedDialog):
         self.refresh()
 
     def choose(self):
-        path,_=QFileDialog.getOpenFileName(self,'打开项目',str(Path.home()),'YuiSub 工程 (*.yuisub)')
+        path,_=QFileDialog.getOpenFileName(self,'打开项目',import_folder(self.settings,'project'),'YuiSub 工程 (*.yuisub)')
         if path:self.open_path(path)
 
     def open_path(self,path):

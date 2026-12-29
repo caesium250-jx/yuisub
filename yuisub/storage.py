@@ -1,8 +1,10 @@
 from pathlib import Path
-import codecs, json, os, re, shutil, tempfile, time
+import codecs, json, os, re, shutil, time
+from uuid import uuid4
 from dataclasses import asdict
 from charset_normalizer import from_bytes
 from .model import Cue, clock, milliseconds
+from .styling import ass_plain, plain_cue, formatted, styled, styled_ass, validate_info, position, position_tag
 
 SUBS=('.srt','.vtt','.ass','.ssa','.txt')
 MEDIA=('.mp4','.mkv','.ts','.m2ts','.webm','.mov','.flv','.avi','.mp3','.aac','.wav','.flac','.m4a','.ogg','.m4v','.mts')
@@ -57,6 +59,7 @@ def read(path,enc=None):
     if path.suffix.lower()=='.yuisub':
         d=json.loads(data)
         if d.get('format')!=1:raise ValueError('不支持的工程版本')
+        validate_info(d.get('info',{}))
         d['rows']=tuple(Cue(**r) for r in d['rows'])
         if len({r.uid for r in d['rows']})!=len(d['rows']):raise ValueError('字幕标识重复')
         return d
@@ -64,7 +67,7 @@ def read(path,enc=None):
     return dict(rows=rows,info=info,queue=queue,source=str(path))
 
 def header(ssa=False):
-    style='[V4 Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding\nStyle: Default,Microsoft YaHei,54,16777215,65535,0,0,0,0,1,2,1,2,40,40,45,0,1' if ssa else '[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Microsoft YaHei,54,&H00FFFFFF,&H0000FFFF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,2,1,2,40,40,45,1'
+    style='[V4 Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding\nStyle: Default,Noto Sans CJK SC,54,16777215,65535,0,0,0,0,1,2,1,2,40,40,45,0,1' if ssa else '[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Noto Sans CJK SC,54,&H00FFFFFF,&H0000FFFF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,2,1,2,40,40,45,1'
     return '[Script Info]\nScriptType: '+('v4.00' if ssa else 'v4.00+')+'\nPlayResX: 1920\nPlayResY: 1080\n\n'+style+'\n\n[Events]\nFormat: '+('Marked' if ssa else 'Layer')+', Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
 
 def ass_clock(ms):
@@ -74,11 +77,40 @@ def ass_clock(ms):
     s,cs=divmod(cs,100)
     return f'{h}:{m:02}:{s:02}.{cs:02}'
 
+def native_ass(rows,info):
+    return info.get('ext')=='.ass' and bool(info.get('template')) and not any(styled(r,info) for r in rows)
+
+
+def script_size(template):
+    dims={}
+    for line in template:
+        if line is None or line.strip().lower()=='[events]':break
+        m=re.match(r'\s*PlayRes([XY])\s*:\s*(\d+)',line,re.I)
+        if m:dims[m[1].upper()]=int(m[2])
+    x,y=dims.get('X'),dims.get('Y')
+    if x and y:return x,y
+    if x:return x,1024 if x==1280 else round(x*.75)
+    if y:return (1280 if y==1024 else round(y*4/3)),y
+    return 384,288
+
+
+def placed_ass(text,point,size):
+    # Only replace positioning tags in override blocks of the affected event.
+    def clean(m):
+        tags=re.sub(r'\\(?:(?:pos|move)\s*\([^)]*\)|an?\d+)', '',m[1])
+        return '{'+tags+'}' if tags else ''
+    return position_tag(point,size)+re.sub(r'\{(\\[^}]*)\}',clean,text)
+
+
 def render(rows,info,ext,mode=0,enc='UTF-8'):
     same=ext==info.get('ext')
+    native=ext=='.ass' and native_ass(rows,info)
+    if ext=='.ass' and not native and any(formatted(r,info) for r in rows):
+        return styled_ass(rows,info,mode).replace('\n',info.get('newline','\n')).encode(enc)
     out=[]
     if ext in ('.ass','.ssa'):
         events=[]
+        if native:size=script_size(info['template'])
         # ASS needs at least one centisecond. Do not extend a short cue into the next.
         for i,r in enumerate(rows):
             if r.start//10==r.end//10 and any(r.end<=other.start<(r.start//10+1)*10 for other in rows):
@@ -86,7 +118,10 @@ def render(rows,info,ext,mode=0,enc='UTF-8'):
             fields=r.ass.split(',') if r.ass and same else [' Marked=0' if ext=='.ssa' else ' 0','','','','','0','0','0','']
             if any(x in r.style+r.actor for x in [',','\n']):raise ValueError('ASS 样式和说话人不能包含逗号或换行')
             fields[1:5]=[ass_clock(v) for v in (r.start,max(r.start+10,r.end))]+[r.style,r.actor]
-            events.append('Dialogue:'+','.join(fields)+','+r.text(mode).replace('\n',r'\N'))
+            value=plain_cue(r,mode,info)
+            if native and value and position(info,r.uid) is not None:
+                value=placed_ass(value,position(info,r.uid),size)
+            events.append('Dialogue:'+','.join(fields)+','+value.replace('\n',r'\N'))
         if same and info.get('template'):
             tpl=info['template'];last=max((i for i,x in enumerate(tpl) if x is None),default=-1)
             it=iter(events)
@@ -101,8 +136,8 @@ def render(rows,info,ext,mode=0,enc='UTF-8'):
     else:
         if ext=='.vtt':out.extend([x+'\n' for x in info.get('extra',[]) if x] or ['WEBVTT\n'])
         for i,r in enumerate(rows,1):
-            value=r.text(mode)
-            if info.get('ext') in ('.ass','.ssa'):value=re.sub(r'\{\\[^}]*\}','',value)
+            value=plain_cue(r,mode,info)
+            if info.get('ext') in ('.ass','.ssa'):value=ass_plain(value)
             if ext=='.txt':out.append(value);continue
             sep=',' if ext=='.srt' else '.'
             stamp=clock(r.start,sep)+' --> '+clock(r.end,sep)
@@ -115,15 +150,23 @@ def render(rows,info,ext,mode=0,enc='UTF-8'):
     return '\n'.join(out).replace('\n',info.get('newline','\r\n')).encode(enc)
 
 def atomic(path,data,backup=False):
-    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
-    fd,tmp=tempfile.mkstemp(dir=path.parent,prefix='.yui-')
+    path=Path(path)
+    # On Windows mkstemp may keep retrying an ACL denial as a name collision.
+    tmp=path.with_name('.yui-'+uuid4().hex)
+    try:
+        path.parent.mkdir(parents=True,exist_ok=True)
+        fd=os.open(tmp,os.O_CREAT|os.O_EXCL|os.O_WRONLY|getattr(os,'O_BINARY',0),0o600)
+    except PermissionError as exc:
+        raise PermissionError(f'无法写入文件夹，请选择有写入权限的目录：{path.parent}') from exc
     try:
         with os.fdopen(fd,'wb') as f:
             f.write(data);f.flush();os.fsync(f.fileno())
         if backup and path.exists():
             shutil.copy2(path,path.with_name(path.name+'.'+str(time.time_ns())+'.bak'))
         os.replace(tmp,path)
-    finally:Path(tmp).unlink(missing_ok=True)
+    except PermissionError as exc:
+        raise PermissionError(f'无法保存 {path.name}，请检查文件是否只读或被占用，或另存到其他文件夹。') from exc
+    finally:tmp.unlink(missing_ok=True)
 
 def project(path,state,backup=False):
     if Path(path).suffix.lower()!='.yuisub':raise ValueError('工程扩展名应为 .yuisub')

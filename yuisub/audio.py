@@ -1,8 +1,18 @@
-import hashlib, subprocess as sp, os
+import hashlib, subprocess as sp, os, sys
 from pathlib import Path
 import av, imageio_ffmpeg, numpy as np
 
-FF=imageio_ffmpeg.get_ffmpeg_exe()
+def _ffmpeg():
+    # An unrelated IMAGEIO_FFMPEG_EXE on another PC must not override the portable runtime.
+    if (Path(sys.prefix)/'python312._pth').is_file():
+        binaries=Path(imageio_ffmpeg.__file__).parent/'binaries'
+        paths=list(binaries.glob('ffmpeg-win-x86_64-*.exe'))
+        if len(paths)!=1:
+            raise RuntimeError('免安装包内的 FFmpeg 缺失或重复，请重新完整解压到新文件夹。')
+        return str(paths[0])
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+FF=_ffmpeg()
 FLAGS=getattr(sp,'CREATE_NO_WINDOW',0)
 def key(path):
     p=Path(path);s=p.stat()

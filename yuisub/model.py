@@ -4,6 +4,7 @@ from uuid import uuid4
 import re
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex, Signal
 from PySide6.QtGui import QColor
+from .styling import plain
 
 REVIEW_MARKS=('未校对','已校对','有疑问')
 
@@ -83,6 +84,7 @@ class Index:
         return [self.order[k] for k in range(1,len(self.order)) if self.starts[k]<self.ends[k-1]]
 
 class Table(QAbstractTableModel):
+    markdown_enabled=True
     edited=Signal(int,object)
     headers=['序号','开始时间','结束时间','持续时间','原文','译文','标注']
     keys=['','start','end','','src','dst','note']
@@ -118,7 +120,7 @@ class Table(QAbstractTableModel):
             if c<4:return clock([0,r.start,r.end,r.end-r.start][c])
             if c==6:return r.review_mark
             v=str(getattr(r,self.keys[c]))
-            return v.replace('\n','  ↵  ') if role==0 else v
+            return plain(v,self.markdown_enabled).replace('\n','  ↵  ') if role==0 else v
         if role==Qt.BackgroundRole:
             if r.note=='已校对':return QColor('#275347' if i in self.playing else '#1d3933')
             if r.note=='有疑问':return QColor('#644926' if i in self.playing else '#46341f')

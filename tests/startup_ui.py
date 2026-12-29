@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QPushButton
 import yuisub.app as editor
 from yuisub.model import Cue
 from yuisub.storage import project
-from yuisub.welcome import AuthorDialog, StartDialog, recent_projects
+from yuisub.welcome import AuthorDialog, ChangelogDialog, StartDialog, recent_projects
 
 
 def click(dialog,prefix):
@@ -20,6 +20,13 @@ def click(dialog,prefix):
 
 
 app=QApplication([])
+logs=[]
+def check_log():
+    dialog=app.activeModalWidget()
+    if isinstance(dialog,ChangelogDialog):
+        logs.append(dialog.text.toPlainText())
+    if dialog:dialog.reject()
+
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)
     os.environ['LOCALAPPDATA']=tmp
@@ -39,6 +46,10 @@ with tempfile.TemporaryDirectory() as tmp:
     app.exec()
     poll.stop()
     assert w.rows==state['rows']
+    help_menu=next(a.menu() for a in w.menuBar().actions() if a.text()=='帮助')
+    action=next(a for a in help_menu.actions() if a.text().startswith('更新日志'))
+    QTimer.singleShot(0,check_log)
+    action.trigger()
     assert w.save_project()
     w.settings.sync()
     w.close()
@@ -48,6 +59,10 @@ with tempfile.TemporaryDirectory() as tmp:
     picker=StartDialog(settings,root/'missing')
     picker.show()
     app.processEvents()
+    QTimer.singleShot(0,check_log)
+    click(picker,'更新日志')
+    assert picker.isVisible() and len(logs)==2 and logs[0]==logs[1]
+    assert logs[0].startswith(f'YuiSub {editor.VERSION}') and '启动诊断.cmd' in logs[0]
     with patch('yuisub.welcome.QDesktopServices') as desktop:
         about=AuthorDialog(picker)
         about.show()

@@ -79,10 +79,11 @@ assert window.preview_size_value==min(48,initial_preview_size+1)
 assert window.subtitle_preview.font().pointSize()==window.preview_size_value
 QTest.mouseClick(window.preview_minus,Qt.LeftButton)
 assert window.preview_size_value==initial_preview_size
-window.preview_check.setChecked(False)
+QTest.mouseClick(window.preview_buttons.button(window.OFF),Qt.LeftButton)
 assert window.subtitle_preview.isHidden()
-assert not window.preview_action.isChecked()
-window.preview_check.setChecked(True)
+assert window.preview_actions.actions()[window.OFF].isChecked()
+window.preview_actions.actions()[window.REVIEW].trigger()
+assert window.preview_buttons.checkedId()==window.REVIEW
 assert not window.subtitle_preview.isHidden()
 window.select(2)
 assert '尚无文字' in window.subtitle_preview.text()

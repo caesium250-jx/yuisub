@@ -3,6 +3,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from .model import Index, clock
+from .styling import plain
 
 
 class Timeline(QWidget):
@@ -16,6 +17,7 @@ class Timeline(QWidget):
         self.setMinimumHeight(190)
         self.setMouseTracking(True)
         self.rows = ()
+        self.markdown_enabled = True
         self.indexer = Index(())
         self.lanes = ()
         self.wave = None
@@ -185,7 +187,8 @@ class Timeline(QWidget):
             if x2-x1>30:
                 p.setClipRect(round(x1)+6,y+3,max(0,round(x2-x1)-12),28)
                 p.setPen(QColor('#f5fbfd'))
-                p.drawText(QRectF(round(x1)+8,y+2,max(0,round(x2-x1)-16),30),Qt.AlignVCenter|Qt.AlignLeft,(r.dst or r.src).replace('\n',' / '))
+                text=plain(r.dst or r.src,self.markdown_enabled)
+                p.drawText(QRectF(round(x1)+8,y+2,max(0,round(x2-x1)-16),30),Qt.AlignVCenter|Qt.AlignLeft,text.replace('\n',' / '))
                 p.setClipping(False)
         x=round(self.time_x(self.position))
         p.setPen(QPen(QColor('#e49b79'),2))

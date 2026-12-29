@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from yuisub.history import History
@@ -9,6 +10,18 @@ from yuisub.translation import load as load_translation, plan as plan_translatio
 
 
 class CoreTests(unittest.TestCase):
+    def test_denied_save_fails_once_and_preserves_original(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'工程.yuisub'
+            path.write_bytes(b'original')
+            for operation in ('open','replace'):
+                with patch('yuisub.storage.os.'+operation,side_effect=PermissionError) as denied:
+                    with self.assertRaisesRegex(PermissionError,'写入权限|只读'):
+                        project(path,dict(rows=()),True)
+                    denied.assert_called_once()
+                self.assertEqual(path.read_bytes(),b'original')
+                self.assertFalse(list(path.parent.glob('.yui-*')))
+
     def test_srt_preserves_original_time_line(self):
         raw=b'1\r\n00:00:01,234 --> 00:00:03,456\r\nhello\r\n\r\n'
         rows,info,_=parse(raw,'.srt')

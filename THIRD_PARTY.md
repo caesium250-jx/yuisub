@@ -1,6 +1,6 @@
 # 第三方组件
 
-YuiSub 的源码仓库包含项目代码与依赖清单。运行环境由用户在本机安装，依赖的版权和许可证归各自的权利人所有。版本见 [requirements.txt](requirements.txt)。
+YuiSub 源码包含代码、字体和依赖清单。Windows 免安装包还包含 Python 运行环境、Qt、FFmpeg 和下列依赖。组件版权和许可证归各自的权利人所有。可查阅 [1.1 依赖版本](https://github.com/caesium250-jx/yuisub/blob/v1.1/requirements.txt) 和 [构建脚本](https://github.com/caesium250-jx/yuisub/blob/v1.1/tools/build_portable.py)。
 
 | 组件 | 用途 | 上游项目与许可信息 |
 | --- | --- | --- |
@@ -10,7 +10,13 @@ YuiSub 的源码仓库包含项目代码与依赖清单。运行环境由用户�
 | PyAV | 媒体解析 | [PyAV](https://github.com/PyAV-Org/PyAV) |
 | charset-normalizer | 字幕编码识别 | [charset-normalizer](https://github.com/jawah/charset_normalizer) |
 | imageio-ffmpeg | 调用 FFmpeg 命令行 | [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) |
-| FFmpeg | 音频解码、媒体读取和内嵌字幕提取 | [FFmpeg 许可说明](https://ffmpeg.org/legal.html) · [源代码](https://ffmpeg.org/download.html) |
+| FFmpeg | 音频解码、媒体读取、内嵌字幕提取、样式预览和烧录 | [FFmpeg 许可说明](https://ffmpeg.org/legal.html) · [源代码](https://ffmpeg.org/download.html) |
+| Noto Sans CJK JP / SC 2.004 | 界面与字幕预览、烧录 | [Noto CJK](https://github.com/notofonts/noto-cjk/tree/main/Sans) · [SIL Open Font License 1.1](https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/LICENSE) |
+| Noto Serif JP / SC 2.003 | 日文明朝体和简体中文宋体 | [Noto Serif CJK](https://github.com/notofonts/noto-cjk/tree/main/Serif/SubsetOTF) · [SIL Open Font License 1.1](https://raw.githubusercontent.com/notofonts/noto-cjk/main/Serif/LICENSE) |
+
+Noto Sans CJK © 2014–2021 Adobe (http://www.adobe.com/). 随包提供未经修改的日文与简体中文 Regular、Bold 字体，许可全文见源码库 `assets/NotoSansCJK-OFL.txt` 或免安装包 `app/assets/NotoSansCJK-OFL.txt`。
+
+Noto Serif JP / SC © 2017–2024 Adobe (http://www.adobe.com/). 随包提供上游发布的日文和简体中文区域子集 Regular、Bold 文件，未经修改。许可全文见 `assets/NotoSerif-OFL.txt` 或免安装包 `app/assets/NotoSerif-OFL.txt`。
 
 ## 重新分发二进制程序
 
