@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
     os.environ['LOCALAPPDATA']=tmp
     ed.QSettings=lambda *_:QSettings(str(Path(tmp)/'frame.ini'),QSettings.IniFormat)
     w=ed.Window()
-    for d in (ed.StartDialog(w.settings,w.recovery),w,QDialog(w),ed.ChangelogDialog(w)):
+    for d in (ed.AuthorDialog(w),w,QDialog(w),ed.ChangelogDialog(w)):
         check(d)
         if d is not w:d.close()
     w.close()

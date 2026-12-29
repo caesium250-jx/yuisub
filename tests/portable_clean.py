@@ -41,7 +41,7 @@ def exercise(package):
     assert not shutil.which('python') and not shutil.which('ffmpeg')
     assert sys.flags.isolated and all(Path(p).resolve().is_relative_to(package) for p in sys.path), ascii(sys.path)
     from PySide6.QtCore import QSettings, QTimer
-    from PySide6.QtWidgets import QApplication, QPushButton
+    from PySide6.QtWidgets import QApplication
     import yuisub.app as editor
     from yuisub.audio import FF
     from yuisub.storage import read
@@ -83,11 +83,9 @@ def exercise(package):
     syntax.close()
     editor.QSettings = lambda *_: QSettings('test.ini', QSettings.IniFormat)
     window = editor.Window()
-    def enter():
-        buttons = app.activeModalWidget().findChildren(QPushButton)
-        next(b for b in buttons if b.text().startswith('进入编辑器')).click()
-    QTimer.singleShot(0, enter)
     assert window.start() and window.isVisible()
+    assert app.activeModalWidget() is None and not window.rows
+    assert window.recent_menu.title() == '最近项目'
     if window.screen().availableGeometry().height() < 900:
         assert window.isMaximized()
     window.open_media(str(sample))

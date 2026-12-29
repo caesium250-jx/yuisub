@@ -1,4 +1,4 @@
-"""Verify the actual startup choices with isolated project history and link dispatch."""
+"""Verify the direct startup with isolated project history and link dispatch."""
 import os
 import tempfile
 from pathlib import Path
@@ -6,12 +6,12 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QSettings, QTimer, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QDialog, QPushButton
 
 import yuisub.app as editor
 from yuisub.model import Cue
 from yuisub.storage import project
-from yuisub.welcome import AuthorDialog, ChangelogDialog, StartDialog, recent_projects
+from yuisub.welcome import AuthorDialog, ChangelogDialog, recent_projects
 
 
 def click(dialog,prefix):
@@ -36,16 +36,23 @@ with tempfile.TemporaryDirectory() as tmp:
     project(path,state)
     w=editor.Window()
     assert not w.isVisible()
-    with patch('yuisub.welcome.QFileDialog.getOpenFileName',return_value=(str(path),'')):
-        QTimer.singleShot(0,lambda:click(app.activeModalWidget(),'打开项目'))
-        assert w.start() and w.isVisible()
-    poll=QTimer()
-    poll.timeout.connect(lambda:app.quit() if w.rows else None)
-    poll.start(20)
-    QTimer.singleShot(4000,app.quit)
-    app.exec()
-    poll.stop()
-    assert w.rows==state['rows']
+    def start_editor(window):
+        with patch.object(QDialog,'exec',side_effect=AssertionError('unexpected startup dialog')):
+            assert window.start() and window.isVisible()
+            app.processEvents()
+            assert app.activeModalWidget() is None and not window.rows
+
+    def wait_for_rows(window):
+        for _ in range(200):
+            if window.rows:
+                break
+            QTest.qWait(20)
+        assert window.rows==state['rows']
+
+    start_editor(w)
+    with patch('yuisub.app.QFileDialog.getOpenFileName',return_value=(str(path),'')):
+        w.choose_project()
+    wait_for_rows(w)
     help_menu=next(a.menu() for a in w.menuBar().actions() if a.text()=='帮助')
     action=next(a for a in help_menu.actions() if a.text().startswith('更新日志'))
     QTimer.singleShot(0,check_log)
@@ -56,31 +63,47 @@ with tempfile.TemporaryDirectory() as tmp:
     del w
     settings=editor.QSettings()
     assert recent_projects(settings)==[str(path)]
-    picker=StartDialog(settings,root/'missing')
-    picker.show()
-    app.processEvents()
-    QTimer.singleShot(0,check_log)
-    click(picker,'更新日志')
-    assert picker.isVisible() and len(logs)==2 and logs[0]==logs[1]
-    assert logs[0].startswith(f'YuiSub {editor.VERSION}') and '启动诊断.cmd' in logs[0]
+    assert len(logs)==1 and logs[0].startswith(f'YuiSub {editor.VERSION}')
+    assert '启动后直接进入编辑器' in logs[0]
+    w=editor.Window()
+    start_editor(w)
+    w.recent_menu.aboutToShow.emit()
+    w.recent_menu.actions()[0].trigger()
+    wait_for_rows(w)
+    assert not w.dirty and w.project_path==str(path)
+    w.recent_menu.actions()[-1].trigger()
+    assert path.is_file() and not recent_projects(w.settings)
     with patch('yuisub.welcome.QDesktopServices') as desktop:
-        about=AuthorDialog(picker)
+        about=AuthorDialog(w)
         about.show()
+        app.processEvents()
+        links=about.findChildren(QPushButton,'authorLink')
+        assert [b.text() for b in links]==['哔哩哔哩 ↗','个人主页 ↗']
+        for b in links:
+            assert b.focusPolicy()==Qt.NoFocus and not b.autoDefault() and not b.isDefault()
+            assert b.shortcut().isEmpty()
+        for key in (Qt.Key_Tab,Qt.Key_Backtab,Qt.Key_Right,Qt.Key_Left):
+            QTest.keyClick(about.focusWidget(),key)
+            assert about.focusWidget() not in links
         click(about,'哔哩哔哩')
         click(about,'个人主页')
+        assert about.focusWidget() not in links
         assert [c.args[0].toString() for c in desktop.openUrl.call_args_list]==[
             'https://space.bilibili.com/12606474','https://caesium250-jx.github.io/homepage/']
         about.close()
-    QTest.mouseClick(picker.findChild(QPushButton,'project'),Qt.LeftButton)
-    assert picker.project_path==str(path)
-    picker=StartDialog(settings,path)
-    picker.show()
-    click(picker,'清空记录')
-    assert path.is_file() and not recent_projects(settings)
-    click(picker,'恢复上次')
-    assert picker.restore and picker.result()==StartDialog.Accepted
-    picker=StartDialog(settings,root/'missing')
-    picker.show()
-    click(picker,'进入编辑器')
-    assert not picker.project_path and picker.result()==StartDialog.Accepted
+    w.close()
+    w=editor.Window()
+    project(w.recovery,state)
+    start_editor(w)
+    assert '恢复' in w.statusBar().currentMessage()
+    w.recent_menu.aboutToShow.emit()
+    restore=w.recent_menu.actions()[0]
+    assert restore.text()=='恢复上次未保存的编辑'
+    restore.trigger()
+    wait_for_rows(w)
+    assert w.dirty
+    w.recent_menu.aboutToShow.emit()
+    assert not any('恢复' in a.text() for a in w.recent_menu.actions())
+    w.dirty=False
+    w.close()
 print('Startup, project history, recovery and author links passed')

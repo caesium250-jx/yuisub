@@ -12,7 +12,6 @@ from PySide6.QtTest import QTest
 import yuisub.app as ed
 from yuisub.folders import import_folder
 from yuisub.storage import project
-from yuisub.welcome import StartDialog
 
 app=QApplication([])
 
@@ -101,9 +100,7 @@ with tempfile.TemporaryDirectory() as tmp:
     w.settings.sync()
     w.close()
     w=ed.Window()
-    w.show()
-    picker=StartDialog(w.settings,w.recovery)
-    check_picker(picker.choose,projects)
+    assert w.start() and w.isVisible()
     check_picker(w.choose_project,projects)
     check_picker(w.choose_subtitle,subs)
     assert Path(import_folder(w.settings,'translation'))==drafts

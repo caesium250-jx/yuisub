@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, Q
 
 from . import VERSION
 from .fonts import SC, JP, register_fonts
-from .folders import import_folder, remember_import
+from .folders import import_folder, recent_projects, remember_import
 from .audio import Control, extract, probe
 from .history import History
 from .jobs import run
@@ -25,7 +25,7 @@ from .storage import ENC, MEDIA, MODES, SUBS, export, project, read, native_ass
 from .timeline import Timeline
 from .translation import load as load_translation, plan as plan_translation
 from .waveform import generate
-from .welcome import AuthorDialog, ChangelogDialog, GuideDialog, ICON, StartDialog, remember_project
+from .welcome import AuthorDialog, ChangelogDialog, GuideDialog, ICON, remember_project
 from .styling import ass_plain, plain, formatted, markdown, channels, apply_position, position
 from .style_ui import StyleDialog, SyntaxDialog, LayerRenderer, make_layer
 from .position_ui import PositionDialog, ink
@@ -404,15 +404,13 @@ class Window(QMainWindow):
         self._restore()
 
     def start(self):
-        picker=StartDialog(self.settings,self.recovery)
-        if picker.exec()!=QDialog.Accepted:return False
         available=self.screen().availableGeometry()
         if self.width()>available.width() or self.height()+40>available.height():
             self.showMaximized()
         else:
             self.show()
-        if picker.restore:self.open_subtitle(str(self.recovery),recover=True)
-        elif picker.project_path:self.open_subtitle(picker.project_path)
+        if self.recovery.is_file():
+            self.statusBar().showMessage('有未保存的编辑，可从「文件 → 最近项目」恢复。')
         return True
 
     def _build(self):
@@ -639,7 +637,10 @@ class Window(QMainWindow):
 
     def _actions(self):
         file=self.menuBar().addMenu('文件')
-        for name,key,fn in [('打开媒体','Ctrl+O',self.choose_media),('打开字幕','Ctrl+Shift+O',self.choose_subtitle),('导入译文','Ctrl+I',self.import_translation),('指定编码打开字幕','',self.choose_encoded_subtitle),('导入内嵌字幕','',self.import_embedded),('打开工程','',self.choose_project),('保存','Ctrl+S',self.save),('另存为','Ctrl+Shift+S',self.save_as),('导出字幕','Ctrl+E',self.export_dialog),('保存工程','Ctrl+Alt+S',self.save_project)]:self._action(file,name,key,fn)
+        for name,key,fn in [('打开媒体','Ctrl+O',self.choose_media),('打开字幕','Ctrl+Shift+O',self.choose_subtitle),('导入译文','Ctrl+I',self.import_translation),('指定编码打开字幕','',self.choose_encoded_subtitle),('导入内嵌字幕','',self.import_embedded),('打开工程','',self.choose_project)]:self._action(file,name,key,fn)
+        self.recent_menu=file.addMenu('最近项目')
+        self.recent_menu.aboutToShow.connect(self._populate_recent)
+        for name,key,fn in [('保存','Ctrl+S',self.save),('另存为','Ctrl+Shift+S',self.save_as),('导出字幕','Ctrl+E',self.export_dialog),('保存工程','Ctrl+Alt+S',self.save_project)]:self._action(file,name,key,fn)
         self._action(file,'烧录字幕到视频…','Ctrl+Shift+E',self.open_burn)
         edit=self.menuBar().addMenu('编辑')
         for name,key,fn in [('撤销','Ctrl+Z',self.undo),('重做','Ctrl+Y',self.redo),('在选中字幕前插入','Shift+F3',lambda:self.insert_gap(-1)),('在选中字幕后插入','F3',lambda:self.insert_gap(1)),('绑定下一行文本','Ctrl+F3',self.bind_next_text),('删除所选字幕','Ctrl+Delete',self.delete_cue),('上一句','Alt+Up',lambda:self.navigate(-1)),('下一句','Alt+Down',lambda:self.navigate(1)),('确认并播放下一句','Ctrl+Return',self.next_play),('取起点','F1',lambda:self.set_edge('start')),('取终点','F2',lambda:self.set_edge('end'))]:self._action(edit,name,key,fn)
@@ -878,6 +879,28 @@ class Window(QMainWindow):
         folder=import_folder(self.settings,'project',self.source,self.media_path)
         path,_=QFileDialog.getOpenFileName(self,'打开工程',folder,'YuiSub 工程 (*.yuisub)')
         if path:self.open_subtitle(path)
+
+    def _populate_recent(self):
+        menu=self.recent_menu
+        menu.clear()
+        if self.recovery.is_file() and not self.dirty:
+            menu.addAction('恢复上次未保存的编辑',self._restore_edits)
+            menu.addSeparator()
+        paths=recent_projects(self.settings)
+        if not paths:
+            menu.addAction('还没有最近项目').setEnabled(False)
+            return
+        for path in paths:
+            title=menu.fontMetrics().elidedText(path,Qt.ElideMiddle,460)
+            action=menu.addAction(title.replace('&','&&'))
+            action.setStatusTip(path)
+            action.triggered.connect(lambda checked=False,p=path:self.open_subtitle(p))
+        menu.addSeparator()
+        menu.addAction('清空记录',lambda:self.settings.remove('recent_projects'))
+
+    def _restore_edits(self):
+        if not self.dirty and self.recovery.is_file():
+            self.open_subtitle(str(self.recovery),recover=True)
 
     def open_subtitle(self,path,recover=False,encoding=None):
         if not recover and not self._ensure_discard():return

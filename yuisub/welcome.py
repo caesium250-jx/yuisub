@@ -38,6 +38,7 @@ QPushButton { background:#2a343c; border:1px solid #3e4d57; border-radius:7px;
               color:#e1ecf1; padding:9px 16px; }
 QPushButton:hover { background:#344752; border-color:#628597; }
 QPushButton:focus { border-color:#85cfde; }
+QPushButton#authorLink { outline:none; border-color:#3e4d57; }
 QPushButton:pressed { background:#25343d; }
 QPushButton#primary { background:#89d8e2; color:#10272e; font-weight:600; border-color:#89d8e2; }
 QPushButton#primary:hover { background:#aeedf1; }
@@ -228,12 +229,16 @@ class AuthorDialog(BrandedDialog):
         body.addWidget(label(f'开发者    {AUTHOR}','heading'))
         links=QHBoxLayout()
         for name,url in [('哔哩哔哩 ↗',BILIBILI),('个人主页 ↗',HOMEPAGE)]:
-            link=button(name,lambda checked=False,url=url:self.open_link(url))
+            link=button(name,lambda checked=False,url=url:self.open_link(url),'authorLink')
+            link.setAutoDefault(False)
+            link.setFocusPolicy(Qt.NoFocus)
             link.setToolTip(url)
             links.addWidget(link)
         links.addStretch()
         body.addLayout(links)
-        body.addWidget(button('关闭',self.accept,'link'),0,Qt.AlignRight)
+        close=button('关闭',self.accept,'link')
+        body.addWidget(close,0,Qt.AlignRight)
+        close.setFocus()
 
     def open_link(self,url):
         if not QDesktopServices.openUrl(QUrl(url)):
