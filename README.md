@@ -2,9 +2,9 @@
 
 YuiSub 是一款免费开源的 Windows 桌面字幕编辑器，用于日语综艺、直播录像和影视节目的人工听译、双语校对与时间轴制作。视频和字幕在本机处理，无需账号。
 
-**[下载 YuiSub 1.1 · Windows x64 免安装版（ZIP，约 188.5 MiB）](https://github.com/caesium250-jx/yuisub/releases/download/v1.1/YuiSub-1.1.zip)** · [发布页](https://github.com/caesium250-jx/yuisub/releases/tag/v1.1) · [SHA-256 校验文件](https://github.com/caesium250-jx/yuisub/releases/download/v1.1/YuiSub-1.1.zip.sha256)
+**[直接下载 YuiSub 最新正式版 · Windows x64 免安装包](https://github.com/caesium250-jx/yuisub/releases/latest/download/YuiSub.zip)** · [发布页](https://github.com/caesium250-jx/yuisub/releases/latest) · [SHA-256 校验文件](https://github.com/caesium250-jx/yuisub/releases/latest/download/YuiSub.zip.sha256)
 
-下载 `YuiSub-1.1.zip`，完整解压后双击 `YuiSub.exe`。GitHub 自动生成的 **Source code** 压缩包只包含源码和资源。
+下载 `YuiSub.zip`，完整解压后双击 `YuiSub.exe`。GitHub 自动生成的 **Source code** 压缩包只包含源码和资源。
 
 开发者 **caesium250-jx** · [哔哩哔哩](https://space.bilibili.com/12606474) · [个人主页](https://caesium250-jx.github.io/homepage/) · [反馈问题](https://github.com/caesium250-jx/yuisub/issues)
 
@@ -158,6 +158,8 @@ $env:QT_QPA_PLATFORM='offscreen'
 如需在本机构建 Windows 便携版，请安装 MinGW-w64，确保 `gcc` 和 `windres` 在 PATH 中。关闭正在运行的同版本程序后，执行 `.\.venv\Scripts\python.exe tools\build_portable.py`。构建会重建 `dist\YuiSub-1.1`，请将工程保存在输出目录之外。再分发前请阅读[第三方组件说明](THIRD_PARTY.md)。
 
 构建后可运行 `python tests/portable_clean.py dist/YuiSub-1.1.zip`。测试会在临时目录解压，用包内解释器和 FFmpeg 处理合成视频，验证波形、预览、工程和字幕导出。
+
+发布正式版时，按 `v1.1` 和 `YuiSub-1.1.zip` 的命名方式设置标签和上传免安装包。GitHub Actions 会校验最新正式版的压缩包，生成同内容的 `YuiSub.zip` 和对应的 `YuiSub.zip.sha256`，原有带版本号的文件仍可下载。若在发布后单独替换附件，可在 Actions 中手动运行 `Sync latest Windows download` 立即同步，任务也会每日检查一次。
 
 ## 开源许可
 
