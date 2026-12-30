@@ -1,0 +1,130 @@
+name: Sync latest Windows download
+on:
+  release:
+    types: [published, released, edited]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/latest-download.yml']
+  # Catch late uploads or same-version replacements made by another workflow.
+  schedule:
+    - cron: '27 3 * * *'
+
+permissions:
+  contents: write
+concurrency:
+  group: yuisub-latest-download
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'caesium250-jx/yuisub' && (github.event_name != 'release' || !github.event.release.prerelease)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify and publish stable download names
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python3 {0}
+        run: |
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import time
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          alias = Path("YuiSub.zip")
+
+
+          def api(path, method="GET", **fields):
+              cmd = ["gh", "api", "--method", method, f"repos/{repo}/releases/{path}"]
+              for key, value in fields.items():
+                  cmd.extend(["-f", f"{key}={value}"])
+              raw = subprocess.check_output(cmd)
+              return json.loads(raw) if raw else None
+
+
+          def digest(path):
+              with path.open("rb") as data:
+                  return "sha256:" + hashlib.file_digest(data, "sha256").hexdigest()
+
+
+          def assets(release):
+              return {a["name"]: a for a in release["assets"] if a["state"] == "uploaded"}
+
+
+          # Some publishers create the release before uploading the ZIP.
+          for attempt in range(11):
+              release = api("latest")
+              tag = release["tag_name"]
+              version = tag.removeprefix("v")
+              if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
+                  raise SystemExit(f"Unexpected release tag: {tag}")
+              current = assets(release)
+              source_name = f"YuiSub-{version}.zip"
+              if source_name in current:
+                  break
+              if attempt == 10:
+                  raise SystemExit(f"Missing {source_name} on {tag}")
+              time.sleep(30)
+
+          source = current[source_name]
+          expected = source["digest"]
+          if not re.fullmatch(r"sha256:[0-9a-f]{64}", expected or ""):
+              raise SystemExit("No valid GitHub SHA-256 for the versioned ZIP")
+          checksum = alias.with_suffix(".zip.sha256")
+          checksum.write_text(f"{expected[7:]}  {alias.name}\n", encoding="ascii")
+          wanted = {alias: expected, checksum: digest(checksum)}
+          pending = [p for p in wanted if current.get(p.name, {}).get("digest") != wanted[p]]
+          if not pending:
+              print(f"{tag}: both downloads already verified")
+              raise SystemExit(0)
+          if alias in pending:
+              subprocess.run(["gh", "release", "download", tag, "-R", repo, "-p", source_name, "-O", str(alias)], check=True)
+              if digest(alias) != expected:
+                  raise SystemExit("Versioned ZIP failed verification")
+
+          def rename(item, name):
+              return api(f"assets/{item['id']}", "PATCH", name=name)
+
+
+          def remove(item):
+              api(f"assets/{item['id']}", "DELETE")
+
+
+          # Keep the old downloads available until all replacements are uploaded and verified.
+          suffix = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+          staged, backups = {}, {}
+          try:
+              for path in pending:
+                  temp = path.rename(f"{path.name}.pending-{suffix}")
+                  subprocess.run(["gh", "release", "upload", tag, "-R", repo, str(temp)], check=True)
+                  staged[path] = assets(api(str(release["id"])))[temp.name]
+                  if staged[path]["digest"] != wanted[path]:
+                      raise RuntimeError(f"Upload failed verification: {path}")
+              latest = api("latest")
+              fresh = assets(latest)
+              if latest["id"] != release["id"] or fresh[source_name]["digest"] != expected:
+                  raise RuntimeError("Release changed during upload")
+              for path in pending:
+                  if fresh.get(path.name, {}).get("id") != current.get(path.name, {}).get("id"):
+                      raise RuntimeError("Download changed during upload")
+                  if path.name in current:
+                      backups[path] = rename(current[path.name], f"{path.name}.previous-{suffix}")
+                  rename(staged[path], path.name)
+              result = assets(api(str(release["id"])))
+              for path, sha in wanted.items():
+                  if result[path.name]["digest"] != sha:
+                      raise RuntimeError(f"Unexpected digest: {path}")
+          except Exception:
+              for item in staged.values():
+                  remove(item)
+              for path, item in backups.items():
+                  rename(item, path.name)
+              raise
+          for item in backups.values():
+              remove(item)
+          print(f"{tag}: {alias} verified against {source_name} ({expected})")
